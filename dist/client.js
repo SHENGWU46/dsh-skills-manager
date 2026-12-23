@@ -25,7 +25,7 @@ __export(client_exports, {
   inject: () => inject
 });
 module.exports = __toCommonJS(client_exports);
-var import_react3 = require("react");
+var import_react4 = require("react");
 
 // src/Installed.tsx
 var import_react = require("react");
@@ -111,10 +111,134 @@ function Installed({ language }) {
   ] });
 }
 
-// src/Market.tsx
+// src/SkillAction.tsx
 var import_react2 = require("react");
 var import_jsx_runtime2 = require("react/jsx-runtime");
 var copy2 = {
+  en: {
+    install: "Install",
+    confirm: "Confirm install",
+    overwrite: "Confirm overwrite",
+    cancel: "Cancel",
+    changed: "Local files changed or have no baseline. Replace the entire skill folder, including local edits?",
+    replace: "Replace local files",
+    working: "Working\u2026",
+    done: "Installed \xB7 verified in DSH",
+    collision: "Other same-name files will be preserved",
+    previous: "Existing source",
+    unknown: "Unknown",
+    source: "Source unavailable or invalid skill.",
+    failed: "Operation failed. Check the source and local files.",
+    unsafe: "Unsafe path or incompatible local files.",
+    stale: "Target changed or confirmation expired. Try again.",
+    discovery: "DSH did not discover the skill. Installation rolled back.",
+    user: "User",
+    project: "Launch project"
+  },
+  zh: {
+    install: "\u5B89\u88C5",
+    confirm: "\u786E\u8BA4\u5B89\u88C5",
+    overwrite: "\u786E\u8BA4\u8986\u76D6",
+    cancel: "\u53D6\u6D88",
+    changed: "\u672C\u5730\u5185\u5BB9\u6709\u4FEE\u6539\u6216\u7F3A\u5C11\u57FA\u51C6\u3002\u7EE7\u7EED\u5C06\u66FF\u6362\u6574\u4E2A\u6280\u80FD\u76EE\u5F55\uFF0C\u5305\u62EC\u672C\u5730\u4FEE\u6539\uFF0C\u662F\u5426\u7EE7\u7EED\uFF1F",
+    replace: "\u66FF\u6362\u672C\u5730\u6587\u4EF6",
+    working: "\u5904\u7406\u4E2D\u2026",
+    done: "\u5DF2\u5B89\u88C5 \xB7 DSH \u5DF2\u8BC6\u522B",
+    collision: "\u5C06\u4FDD\u7559\u5176\u4ED6\u540C\u540D\u6587\u4EF6",
+    previous: "\u539F\u6765\u6E90",
+    unknown: "\u672A\u77E5",
+    source: "\u6765\u6E90\u5931\u6548\u6216\u6280\u80FD\u5185\u5BB9\u65E0\u6548\u3002",
+    failed: "\u64CD\u4F5C\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6765\u6E90\u548C\u672C\u5730\u6587\u4EF6\u3002",
+    unsafe: "\u8DEF\u5F84\u4E0D\u5B89\u5168\u6216\u672C\u5730\u6587\u4EF6\u4E0D\u517C\u5BB9\u3002",
+    stale: "\u76EE\u6807\u5DF2\u53D8\u5316\u6216\u786E\u8BA4\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u8BD5\u3002",
+    discovery: "DSH \u672A\u8BC6\u522B\u65B0\u6280\u80FD\uFF0C\u5B89\u88C5\u5DF2\u56DE\u6EDA\u3002",
+    user: "\u7528\u6237\u7EA7",
+    project: "\u542F\u52A8\u9879\u76EE"
+  }
+};
+function SkillAction({ language, id }) {
+  const t = copy2[language];
+  const [plan, setPlan] = (0, import_react2.useState)();
+  const [warning, warn] = (0, import_react2.useState)(false);
+  const [pending, setPending] = (0, import_react2.useState)(false);
+  const [message, show] = (0, import_react2.useState)();
+  async function send(cancel = false) {
+    if (pending) return;
+    if (plan?.modified && !warning && !cancel) return warn(true);
+    setPending(true);
+    show(void 0);
+    try {
+      const response = await fetch("/skills-manager/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Skill-Manager": "1" },
+        body: JSON.stringify(plan ? { token: plan.token, acceptChanges: warning, cancel } : { action: "install", id })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setPlan(void 0);
+        show(["source", "stale", "unsafe", "discovery"].includes(result.code) ? result.code : "failed");
+      } else if (result.token) setPlan(result);
+      else {
+        setPlan(void 0);
+        if (result.done) show("done");
+      }
+    } catch {
+      setPlan(void 0);
+      show("failed");
+    } finally {
+      warn(false);
+      setPending(false);
+    }
+  }
+  const button = {
+    border: "1px solid var(--dsw-alias-settings-card-stroke)",
+    borderRadius: 8,
+    padding: "5px 12px",
+    background: "transparent",
+    cursor: "pointer",
+    color: "var(--dsw-alias-link)"
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { marginTop: 10 }, children: [
+    plan && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { marginBottom: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: plan.name }),
+      " \xB7 ",
+      plan.source ?? t.unknown,
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
+        t[plan.scope],
+        " \xB7 ",
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("code", { children: plan.key })
+      ] }),
+      plan.kind === "overwrite" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
+        t.previous,
+        ": ",
+        plan.previous || t.unknown
+      ] }),
+      plan.conflicts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
+        t.collision,
+        ": ",
+        plan.conflicts.join(", ")
+      ] }),
+      warning && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { role: "alert", children: t.changed })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { style: button, type: "button", disabled: pending, onClick: () => void send(), children: pending ? t.working : !plan ? t.install : warning ? t.replace : plan.kind === "overwrite" ? t.overwrite : t.confirm }),
+    plan && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      "button",
+      {
+        style: { ...button, marginLeft: 8 },
+        disabled: pending,
+        type: "button",
+        onClick: () => void send(true),
+        children: t.cancel
+      }
+    ),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { role: "status", style: { marginLeft: 10 }, children: message && t[message] })
+  ] });
+}
+
+// src/Market.tsx
+var import_react3 = require("react");
+var import_jsx_runtime3 = require("react/jsx-runtime");
+var copy3 = {
   en: {
     prompt: "Search Skills.sh",
     action: "Search",
@@ -137,12 +261,12 @@ var copy2 = {
   }
 };
 function Market({ language }) {
-  const t = copy2[language];
-  const [query, setQuery] = (0, import_react2.useState)("");
-  const [results, setResults] = (0, import_react2.useState)([]);
-  const [state, setState] = (0, import_react2.useState)("idle");
-  const current = (0, import_react2.useRef)(null);
-  (0, import_react2.useEffect)(() => () => current.current?.abort(), []);
+  const t = copy3[language];
+  const [query, setQuery] = (0, import_react3.useState)("");
+  const [results, setResults] = (0, import_react3.useState)([]);
+  const [state, setState] = (0, import_react3.useState)("idle");
+  const current = (0, import_react3.useRef)(null);
+  (0, import_react3.useEffect)(() => () => current.current?.abort(), []);
   async function submit() {
     const term = query.trim();
     if (!term) return;
@@ -165,8 +289,8 @@ function Market({ language }) {
       if (!controller.signal.aborted) setState("error");
     }
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
       "form",
       {
         role: "search",
@@ -176,7 +300,7 @@ function Market({ language }) {
         },
         style: { display: "flex", gap: 10 },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
             "input",
             {
               type: "search",
@@ -196,7 +320,7 @@ function Market({ language }) {
               }
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
             "button",
             {
               type: "submit",
@@ -216,17 +340,17 @@ function Market({ language }) {
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { role: "status", style: { marginTop: state === "idle" ? 0 : 12 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { role: "status", style: { marginTop: state === "idle" ? 0 : 12 }, children: [
       state === "loading" && t.busy,
       state === "error" && t.error,
       state === "done" && !results.length && t.empty
     ] }),
-    state === "done" && results.map((row) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("article", { style: {
+    state === "done" && results.map((row) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("article", { style: {
       padding: "14px 0",
       overflowWrap: "anywhere",
       borderTop: "1px solid var(--dsw-alias-settings-card-stroke)"
     }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
         "a",
         {
           href: row.href,
@@ -239,20 +363,21 @@ function Market({ language }) {
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { style: { margin: "4px 0" }, children: row.description || t.missing }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("small", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("p", { style: { margin: "4px 0" }, children: row.description || t.missing }),
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("small", { children: [
         row.source,
         " \xB7 ",
         t.count,
         " ",
         row.installs.toLocaleString(language)
-      ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(SkillAction, { language, id: new URL(row.href).pathname.slice(1) })
     ] }, row.href))
   ] });
 }
 
 // src/client.tsx
-var import_jsx_runtime3 = require("react/jsx-runtime");
+var import_jsx_runtime4 = require("react/jsx-runtime");
 var en = {
   language: "en",
   title: "Skill Manager",
@@ -280,12 +405,12 @@ function apply(ctx) {
 }
 var tabs = ["market", "installed"];
 function SkillManager({ t }) {
-  const id = (0, import_react3.useId)();
-  const [selected, select] = (0, import_react3.useState)(0);
-  const buttons = (0, import_react3.useRef)([]);
-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("section", { "aria-labelledby": id, style: { padding: "8px 0", color: "var(--dsw-alias-label-primary)" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("h2", { id, style: { margin: "0 0 20px", fontSize: 18, fontWeight: 500 }, children: t("title") }),
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { role: "tablist", "aria-labelledby": id, style: { display: "flex", gap: 20 }, children: tabs.map((tab, index) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+  const id = (0, import_react4.useId)();
+  const [selected, select] = (0, import_react4.useState)(0);
+  const buttons = (0, import_react4.useRef)([]);
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("section", { "aria-labelledby": id, style: { padding: "8px 0", color: "var(--dsw-alias-label-primary)" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("h2", { id, style: { margin: "0 0 20px", fontSize: 18, fontWeight: 500 }, children: t("title") }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { role: "tablist", "aria-labelledby": id, style: { display: "flex", gap: 20 }, children: tabs.map((tab, index) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
       "button",
       {
         type: "button",
@@ -323,7 +448,7 @@ function SkillManager({ t }) {
       },
       tab
     )) }),
-    tabs.map((tab, index) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+    tabs.map((tab, index) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
       "div",
       {
         role: "tabpanel",
@@ -340,7 +465,7 @@ function SkillManager({ t }) {
           fontSize: 14,
           lineHeight: 1.6
         },
-        children: tab === "market" ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Market, { language: t("language") === "zh" ? "zh" : "en" }) : selected === index && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Installed, { language: t("language") === "zh" ? "zh" : "en" })
+        children: tab === "market" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Market, { language: t("language") === "zh" ? "zh" : "en" }) : selected === index && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Installed, { language: t("language") === "zh" ? "zh" : "en" })
       },
       tab
     ))

@@ -1,13 +1,13 @@
 # DSH Skills Manager
 
-在 DeepSeek Harness 的 WebUI 设置中打开 **技能管理**。当前预览版支持中英文导航、技能市场和已安装两个标签页。支持搜索 Skills.sh 和查看本机列表。安装、更新、卸载尚未开放。
+在 DeepSeek Harness 的 WebUI 设置中打开 **技能管理**。当前预览版支持中英文导航、技能市场和已安装两个标签页。支持搜索 Skills.sh 和查看本机列表。支持经确认安装技能，更新与卸载尚未开放。
 
 ## 安装预览版
 
 在已安装 DSH 与 pnpm 的终端执行以下命令。命令使用当前预览分支（分支合并后可移除 # 及后面的分支名），仓库随附构建产物，无需安装开发依赖。
 
 ```sh
-dsh plugin --profile web add github:SHENGWU46/dsh-skills-manager#feat/3-local-skills
+dsh plugin --profile web add github:SHENGWU46/dsh-skills-manager#feat/4-safe-install
 ```
 
 启动或重启 `dsh web`，进入 **设置 → 技能管理**（Settings → Skill Manager）。点击标签或使用左右方向键、Home 和 End 切换。界面跟随 DSH 语言。
@@ -17,6 +17,12 @@ dsh plugin --profile web add github:SHENGWU46/dsh-skills-manager#feat/3-local-sk
 ## 技能市场
 
 搜索和详情请求由 DSH 宿主发往 www.skills.sh。搜索结果附带来源、安装量和原页链接，简介取自对应详情页。若某一条简介不可用，仍可查看原页。没有匹配结果时可更换关键词，网络失败时可重试。
+
+### 安装与覆盖
+
+点击“安装”后核对来源、技能名与用户级目标。仅从 Skills.sh 下载文本快照，安装前请确认信任该来源。覆盖会替换整个目标技能目录。检测到本地改动或缺少本地基准时，需再次确认。两分钟内未确认或文件发生变化，请重新发起操作。
+
+插件在 DSH 用户技能目录内暂存文件，用默认 Agent 预设核对 DSH 实际发现的名称与路径。失败时尝试恢复旧版本。每次最多处理 512 个文件、8 MiB 的文本内容，安装记录保存来源与本地、远端内容基准。若第三方使用自定义技能根目录或同名项阻止默认预设识别该路径，安装无法通过验证。
 
 ## 已安装
 
