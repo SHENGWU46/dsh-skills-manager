@@ -1,18 +1,28 @@
 # DSH Skills Manager
 
-在 DeepSeek Harness 的 WebUI 设置中打开 **技能管理**。当前预览版支持中英文导航、技能市场和已安装两个标签页。搜索、安装与本机技能管理尚未开放。
+在 DeepSeek Harness 的 WebUI 设置中打开 **技能管理**。当前预览版支持中英文导航、技能市场和已安装两个标签页。支持搜索 Skills.sh 和查看本机列表。安装、更新、卸载尚未开放。
 
 ## 安装预览版
 
-在已安装 DSH 与 pnpm 的终端执行以下命令。命令锁定到通过浏览器验证的提交，仓库随附构建产物，无需安装开发依赖。
+在已安装 DSH 与 pnpm 的终端执行以下命令。命令使用当前预览分支（分支合并后可移除 # 及后面的分支名），仓库随附构建产物，无需安装开发依赖。
 
 ```sh
-dsh plugin --profile web add github:SHENGWU46/dsh-skills-manager#7903770044f996af1553781df31cb3b7e51a6605
+dsh plugin --profile web add github:SHENGWU46/dsh-skills-manager#feat/3-local-skills
 ```
 
 启动或重启 `dsh web`，进入 **设置 → 技能管理**（Settings → Skill Manager）。点击标签或使用左右方向键、Home 和 End 切换。界面跟随 DSH 语言。
 
 已验证 Windows、Node.js 24.24.0、pnpm 11.25.0、DSH 0.3.0-rc.5 与 Microsoft Edge。卸载插件可运行 `dsh plugin --profile web remove dsh-skills-manager`。
+
+## 技能市场
+
+搜索和详情请求由 DSH 宿主发往 www.skills.sh。搜索结果附带来源、安装量和原页链接，简介取自对应详情页。若某一条简介不可用，仍可查看原页。没有匹配结果时可更换关键词，网络失败时可重试。
+
+## 已安装
+
+打开标签页或点击刷新，重新读取 DSH 用户技能目录和启动目录所属项目的 DSH 技能目录。项目位置取宿主启动目录向上最近的 Git 仓库，找不到时取启动目录。列表不随会话工作区切换。当前不扫描其他工具、外部链接、系统保留项或额外自定义目录。
+
+同时识别目录形式和单文件 Markdown 技能，显示级别与相对位置。来源只使用同目录下插件记录的精确路径匹配，缺少有效记录时显示来源未知，不按同名推断。当前仅提供只读视图。
 
 ## 开发与测试
 
@@ -34,6 +44,10 @@ npm test
 ```powershell
 $env:DSH_HOME = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 dsh plugin --profile web add "$PWD"
+# 仅在该临时配置中关闭首次账号引导
+Set-Content -LiteralPath "$env:DSH_HOME\profiles\web\cordis.patch.yml" -Value "- id: ui-settings-models
+  config:
+    credentialOnboarding: false"
 dsh web --host 127.0.0.1 --port 0 --no-open
 ```
 
@@ -44,6 +58,6 @@ $env:DSH_TEST_URL = Read-Host '粘贴第一个终端打印的完整本机链接'
 node test/webui.mjs
 ```
 
-测试通过 Playwright 启动无头 Edge，在 en-US 和 zh-CN 两个浏览器环境中打开设置，检查独立入口、默认标签、点击与键盘切换。测试后在第一个终端按 Ctrl+C 停止服务。
+测试通过 Playwright 启动无头 Edge，在 en-US 和 zh-CN 两个浏览器环境中打开设置，检查独立入口、默认标签、点击与键盘切换。测试会联网搜索 find-skills，并在浏览器中模拟延迟、空结果和网络失败。测试后在第一个终端按 Ctrl+C 停止服务。
 
 [需求文档](docs/PRD.md) · [任务书](docs/TASKS.md) · [开发进度](https://github.com/SHENGWU46/dsh-skills-manager/issues)
