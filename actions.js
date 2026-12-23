@@ -181,7 +181,7 @@ async function commit(plan, bundle, verify) {
     const updateRecord = !!bundle || Object.hasOwn(data.entries, key)
     if (bundle) {
       for (const file of bundle.files) {
-        const path = join(staged, file.path)
+        const path = key.includes('/') ? join(staged, file.path) : staged
         await mkdir(dirname(path), { recursive: true })
         await writeFile(path, file.contents, { flag: 'wx' })
       }
@@ -204,7 +204,8 @@ async function commit(plan, bundle, verify) {
       await move(staged, target)
       published = true
     }
-    await verify(plan)
+    await verify(plan, bundle)
+    if (bundle) requireSafe(await fingerprint(target) === data.entries[key].localHash)
     if (updateRecord) await move(join(work, 'index'), join(root, indexName))
   } catch (error) {
     cleanup = false
@@ -228,18 +229,28 @@ export function createActions({ home = process.env.DSH_HOME?.trim() || join(home
       for (const [id, item] of pending) if (item.until < Date.now()) pending.delete(id)
       if (input.action === 'check') {
         const target = await describeTarget(resolve(home), cwd, input)
-        const { status, local } = await inspectUpdate(target, request)
-        return { status, local }
+        const { status, local, bundle } = await inspectUpdate(target, request)
+        return status === 'unknown' && bundle?.remoteHash ? { status, local, canReinstall: true } : { status, local }
       }
       if (!input.token) {
         const action = input.action
-        requireSafe(['install', 'remove', 'bind'].includes(action))
-        let plan, bundle
+        requireSafe(['install', 'remove', 'bind', 'update', 'reinstall'].includes(action))
+        const upgrading = action === 'update' || action === 'reinstall'
+        let plan, bundle, warning
         if (action === 'install') {
           bundle = await download(input.id, request)
           plan = await describe(resolve(home), bundle)
         } else {
           plan = await describeTarget(resolve(home), cwd, input)
+          if (upgrading) {
+            const inspection = await inspectUpdate(plan, request)
+            const expected = action === 'update' ? 'available' : 'unknown'
+            if (inspection.status !== expected) throw Error('stale')
+            bundle = inspection.bundle
+            if (!bundle.remoteHash) throw Error('source')
+            if (!plan.key.includes('/') && bundle.files.length !== 1) throw Error('flat')
+            if (inspection.local !== 'clean') warning = inspection.local
+          }
           if (action === 'bind') {
             requireSafe(!plan.source)
             bundle = await download(sourceId(input.url), request)
@@ -248,8 +259,9 @@ export function createActions({ home = process.env.DSH_HOME?.trim() || join(home
         }
         const token = randomUUID()
         if (pending.size >= 4) pending.delete(pending.keys().next().value)
-        pending.set(token, { action, plan, bundle, until: Date.now() + 120000 })
+        pending.set(token, { action, plan, bundle, warning, until: Date.now() + 120000 })
         const { name, kind, scope, key, source, previous, modified } = plan
+        if (upgrading) return { token, kind: action, source, skillId: bundle.skillId, key, scope, name }
         if (action === 'bind') return { token, kind: action, source: bundle.source, skillId: bundle.skillId, key, scope, name }
         return { token, conflicts: plan.conflicts, name, kind, scope, key, source, previous, modified }
       }
@@ -262,8 +274,14 @@ export function createActions({ home = process.env.DSH_HOME?.trim() || join(home
       const fresh = action === 'install' ? await describe(resolve(home), bundle)
         : await describeTarget(resolve(home), cwd, plan)
       if (JSON.stringify(fresh) !== JSON.stringify(plan)) throw Error('stale')
+      if (item.warning && !item.warned) {
+        const token = randomUUID()
+        pending.set(token, { ...item, warned: true })
+        return { token, warning: item.warning }
+      }
+      if (item.warned && input.acceptChanges !== true) throw Error('modified')
       if (action === 'bind') await bindSource(plan, bundle)
-      else await commit(plan, bundle, verify)
+      else await commit(['update', 'reinstall'].includes(action) ? { ...plan, kind: action } : plan, bundle, verify)
       return { done: true }
     } finally { busy = false }
   }
