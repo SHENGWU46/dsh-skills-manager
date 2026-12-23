@@ -1,3 +1,4 @@
+import { projectHome } from './local.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join, dirname, resolve } from 'node:path'
@@ -115,6 +116,21 @@ async function describe(home, bundle) {
     previous: typeof previous?.source === 'string' ? previous.source : null, modified: !!existing && previous?.localHash !== localHash }
 }
 
+// Only exact keys rediscovered by the host are eligible. Never resolve caller-supplied paths.
+async function describeRemoval(home, cwd, input) {
+  const row = (await listLocal({ home, cwd })).find(item =>
+    item.scope === input.scope && item.path === input.key)
+  requireSafe(row)
+  const root = await checkRoot(row.scope === 'user' ? home : await projectHome(resolve(cwd)))
+  const leaf = row.path.split('/')[0]
+  segment(leaf)
+  const target = join(root, leaf)
+  const localHash = await fingerprint(target)
+  const data = await ledger(root)
+  return { kind: 'remove', root, target, key: row.path, name: row.name, localHash, data,
+    scope: row.scope, source: row.source, conflicts: [], modified: false }
+}
+
 // Stage inside the skill root. Neither staging nor the backup has a top-level SKILL.md.
 async function commit(plan, bundle, verify) {
   const { root, target, key, data } = plan
@@ -125,25 +141,34 @@ async function commit(plan, bundle, verify) {
   const old = join(work, 'previous')
   let moved = false, published = false, cleanup = true
   try {
-    for (const file of bundle.files) {
-      const path = join(staged, file.path)
-      await mkdir(dirname(path), { recursive: true })
-      await writeFile(path, file.contents, { flag: 'wx' })
+    const updateRecord = !!bundle || Object.hasOwn(data.entries, key)
+    if (bundle) {
+      for (const file of bundle.files) {
+        const path = join(staged, file.path)
+        await mkdir(dirname(path), { recursive: true })
+        await writeFile(path, file.contents, { flag: 'wx' })
+      }
+      const { source, skillId, remoteHash } = bundle
+      data.entries[key] = { source, skillId, remoteHash, localHash: await fingerprint(staged) }
+    } else {
+      delete data.entries[key]
     }
-    const { source, skillId, remoteHash } = bundle
-    data.entries[key] = { source, skillId, remoteHash, localHash: await fingerprint(staged) }
-    const serialized = JSON.stringify(data)
-    requireSafe(Buffer.byteLength(serialized) <= 1048576)
-    await writeFile(join(work, 'index'), serialized, { flag: 'wx' })
+    if (updateRecord) {
+      const serialized = JSON.stringify(data)
+      requireSafe(Buffer.byteLength(serialized) <= 1048576)
+      await writeFile(join(work, 'index'), serialized, { flag: 'wx' })
+    }
     if (plan.localHash) {
       requireSafe(await fingerprint(target) === plan.localHash)
       await move(target, old)
       moved = true
     } else requireSafe(!(await stat(target)))
-    await move(staged, target)
-    published = true
+    if (bundle) {
+      await move(staged, target)
+      published = true
+    }
     await verify(plan)
-    await move(join(work, 'index'), join(root, indexName))
+    if (updateRecord) await move(join(work, 'index'), join(root, indexName))
   } catch (error) {
     cleanup = false
     if (published) await move(target, staged)
@@ -165,9 +190,10 @@ export function createActions({ home = process.env.DSH_HOME?.trim() || join(home
     try {
       for (const [id, item] of pending) if (item.until < Date.now()) pending.delete(id)
       if (!input.token) {
-        requireSafe(input.action === 'install')
-        const bundle = await download(input.id, request)
-        const plan = await describe(resolve(home), bundle)
+        requireSafe(input.action === 'install' || input.action === 'remove')
+        const bundle = input.action === 'install' ? await download(input.id, request) : null
+        const plan = bundle ? await describe(resolve(home), bundle)
+          : await describeRemoval(resolve(home), cwd, input)
         const token = randomUUID()
         if (pending.size >= 4) pending.delete(pending.keys().next().value)
         pending.set(token, { plan, bundle, until: Date.now() + 120000 })
@@ -180,7 +206,8 @@ export function createActions({ home = process.env.DSH_HOME?.trim() || join(home
       if (input.cancel) return { cancelled: true }
       const { plan, bundle } = item
       if (plan.modified && input.acceptChanges !== true) throw Error('modified')
-      const fresh = await describe(resolve(home), bundle)
+      const fresh = bundle ? await describe(resolve(home), bundle)
+        : await describeRemoval(resolve(home), cwd, plan)
       if (JSON.stringify(fresh) !== JSON.stringify(plan)) throw Error('stale')
       await commit(plan, bundle, verify)
       return { done: true }

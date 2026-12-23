@@ -27,95 +27,16 @@ __export(client_exports, {
 module.exports = __toCommonJS(client_exports);
 var import_react4 = require("react");
 
-// src/Installed.tsx
+// src/SkillAction.tsx
 var import_react = require("react");
 var import_jsx_runtime = require("react/jsx-runtime");
 var copy = {
   en: {
-    user: "User",
-    project: "Launch project",
-    unknown: "Unknown source",
-    refresh: "Refresh",
-    empty: "No local skills found.",
-    error: "Unable to read local skills.",
-    loading: "Reading local skills\u2026",
-    scope: "DSH skill directories \xB7 Read-only preview"
-  },
-  zh: {
-    user: "\u7528\u6237\u7EA7",
-    project: "\u542F\u52A8\u9879\u76EE",
-    unknown: "\u6765\u6E90\u672A\u77E5",
-    refresh: "\u5237\u65B0",
-    empty: "\u672A\u627E\u5230\u672C\u673A\u6280\u80FD\u3002",
-    error: "\u65E0\u6CD5\u8BFB\u53D6\u672C\u673A\u6280\u80FD\u3002",
-    loading: "\u6B63\u5728\u8BFB\u53D6\u672C\u673A\u6280\u80FD\u2026",
-    scope: "DSH \u6280\u80FD\u76EE\u5F55 \xB7 \u5F53\u524D\u4EC5\u4F9B\u67E5\u770B"
-  }
-};
-function Installed({ language }) {
-  const t = copy[language];
-  const [revision, refresh] = (0, import_react.useState)(0);
-  const [rows, setRows] = (0, import_react.useState)([]);
-  const [state, setState] = (0, import_react.useState)("loading");
-  (0, import_react.useEffect)(() => {
-    const controller = new AbortController();
-    async function scan() {
-      setState("loading");
-      try {
-        const response = await fetch("/skills-manager/installed", { signal: controller.signal });
-        if (!response.ok) throw Error();
-        const data = await response.json();
-        if (!controller.signal.aborted) {
-          setRows(data);
-          setState("ready");
-        }
-      } catch {
-        if (!controller.signal.aborted) setState("error");
-      }
-    }
-    void scan();
-    return () => controller.abort();
-  }, [revision]);
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: t.scope }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "button",
-        {
-          type: "button",
-          disabled: state === "loading",
-          onClick: () => refresh((r) => r + 1),
-          style: { cursor: "pointer", background: "none", border: 0, color: "var(--dsw-alias-link)" },
-          children: t.refresh
-        }
-      )
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { role: "status", style: { marginTop: 12 }, children: [
-      state === "loading" && t.loading,
-      state === "error" && t.error,
-      state === "ready" && !rows.length && t.empty
-    ] }),
-    state === "ready" && rows.map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", { style: {
-      overflowWrap: "anywhere",
-      padding: "12px 0",
-      borderTop: "1px solid var(--dsw-alias-settings-card-stroke)"
-    }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: row.name }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: row.source ?? t.unknown }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
-        t[row.scope],
-        " \xB7 ",
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: row.path })
-      ] })
-    ] }, row.scope + ":" + row.path))
-  ] });
-}
-
-// src/SkillAction.tsx
-var import_react2 = require("react");
-var import_jsx_runtime2 = require("react/jsx-runtime");
-var copy2 = {
-  en: {
+    remove: "Uninstall",
+    confirmRemove: "Confirm uninstall",
+    folder: "This removes the entire skill folder, including local changes.",
+    file: "This removes the selected skill file.",
+    removedCheck: "DSH still lists this skill. Removal rolled back.",
     install: "Install",
     confirm: "Confirm install",
     overwrite: "Confirm overwrite",
@@ -136,6 +57,11 @@ var copy2 = {
     project: "Launch project"
   },
   zh: {
+    remove: "\u5378\u8F7D",
+    confirmRemove: "\u786E\u8BA4\u5378\u8F7D",
+    folder: "\u5C06\u5220\u9664\u6574\u4E2A\u6280\u80FD\u76EE\u5F55\uFF0C\u5305\u62EC\u5176\u4E2D\u7684\u672C\u5730\u4FEE\u6539\u3002",
+    file: "\u5C06\u5220\u9664\u6240\u9009\u6280\u80FD\u6587\u4EF6\u3002",
+    removedCheck: "DSH \u4ECD\u663E\u793A\u8BE5\u6280\u80FD\uFF0C\u5DF2\u56DE\u6EDA\u5378\u8F7D\u3002",
     install: "\u5B89\u88C5",
     confirm: "\u786E\u8BA4\u5B89\u88C5",
     overwrite: "\u786E\u8BA4\u8986\u76D6",
@@ -156,12 +82,14 @@ var copy2 = {
     project: "\u542F\u52A8\u9879\u76EE"
   }
 };
-function SkillAction({ language, id }) {
-  const t = copy2[language];
-  const [plan, setPlan] = (0, import_react2.useState)();
-  const [warning, warn] = (0, import_react2.useState)(false);
-  const [pending, setPending] = (0, import_react2.useState)(false);
-  const [message, show] = (0, import_react2.useState)();
+function SkillAction(props) {
+  const { language } = props;
+  const removing = "target" in props;
+  const t = copy[language];
+  const [plan, setPlan] = (0, import_react.useState)();
+  const [warning, warn] = (0, import_react.useState)(false);
+  const [pending, setPending] = (0, import_react.useState)(false);
+  const [message, show] = (0, import_react.useState)();
   async function send(cancel = false) {
     if (pending) return;
     if (plan?.modified && !warning && !cancel) return warn(true);
@@ -171,7 +99,7 @@ function SkillAction({ language, id }) {
       const response = await fetch("/skills-manager/action", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Skill-Manager": "1" },
-        body: JSON.stringify(plan ? { token: plan.token, acceptChanges: warning, cancel } : { action: "install", id })
+        body: JSON.stringify(plan ? { token: plan.token, acceptChanges: warning, cancel } : removing ? { action: "remove", scope: props.target.scope, key: props.target.path } : { action: "install", id: props.id })
       });
       const result = await response.json();
       if (!response.ok) {
@@ -180,7 +108,8 @@ function SkillAction({ language, id }) {
       } else if (result.token) setPlan(result);
       else {
         setPlan(void 0);
-        if (result.done) show("done");
+        if (result.done && removing) props.onRemoved();
+        else if (result.done) show("done");
       }
     } catch {
       setPlan(void 0);
@@ -196,32 +125,33 @@ function SkillAction({ language, id }) {
     padding: "5px 12px",
     background: "transparent",
     cursor: "pointer",
-    color: "var(--dsw-alias-link)"
+    color: removing ? "var(--dsw-alias-label-primary)" : "var(--dsw-alias-link)"
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { marginTop: 10 }, children: [
-    plan && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { marginBottom: 8 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: plan.name }),
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginTop: 10 }, children: [
+    plan && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginBottom: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: plan.name }),
       " \xB7 ",
       plan.source ?? t.unknown,
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
         t[plan.scope],
         " \xB7 ",
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("code", { children: plan.key })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: plan.key })
       ] }),
-      plan.kind === "overwrite" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
+      plan.kind === "overwrite" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
         t.previous,
         ": ",
         plan.previous || t.unknown
       ] }),
-      plan.conflicts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
+      removing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: plan.key.includes("/") ? t.folder : t.file }),
+      plan.conflicts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
         t.collision,
         ": ",
         plan.conflicts.join(", ")
       ] }),
-      warning && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { role: "alert", children: t.changed })
+      warning && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { role: "alert", children: t.changed })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { style: button, type: "button", disabled: pending, onClick: () => void send(), children: pending ? t.working : !plan ? t.install : warning ? t.replace : plan.kind === "overwrite" ? t.overwrite : t.confirm }),
-    plan && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { style: button, type: "button", disabled: pending, onClick: () => void send(), children: pending ? t.working : !plan ? removing ? t.remove : t.install : removing ? t.confirmRemove : warning ? t.replace : plan.kind === "overwrite" ? t.overwrite : t.confirm }),
+    plan && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
       "button",
       {
         style: { ...button, marginLeft: 8 },
@@ -231,7 +161,92 @@ function SkillAction({ language, id }) {
         children: t.cancel
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { role: "status", style: { marginLeft: 10 }, children: message && t[message] })
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { role: "status", style: { marginLeft: 10 }, children: message && t[removing && message === "discovery" ? "removedCheck" : message] })
+  ] });
+}
+
+// src/Installed.tsx
+var import_react2 = require("react");
+var import_jsx_runtime2 = require("react/jsx-runtime");
+var copy2 = {
+  en: {
+    user: "User",
+    project: "Launch project",
+    unknown: "Unknown source",
+    refresh: "Refresh",
+    empty: "No local skills found.",
+    error: "Unable to read local skills.",
+    loading: "Reading local skills\u2026",
+    scope: "DSH skill directories"
+  },
+  zh: {
+    user: "\u7528\u6237\u7EA7",
+    project: "\u542F\u52A8\u9879\u76EE",
+    unknown: "\u6765\u6E90\u672A\u77E5",
+    refresh: "\u5237\u65B0",
+    empty: "\u672A\u627E\u5230\u672C\u673A\u6280\u80FD\u3002",
+    error: "\u65E0\u6CD5\u8BFB\u53D6\u672C\u673A\u6280\u80FD\u3002",
+    loading: "\u6B63\u5728\u8BFB\u53D6\u672C\u673A\u6280\u80FD\u2026",
+    scope: "DSH \u6280\u80FD\u76EE\u5F55"
+  }
+};
+function Installed({ language }) {
+  const t = copy2[language];
+  const [revision, refresh] = (0, import_react2.useState)(0);
+  const [rows, setRows] = (0, import_react2.useState)([]);
+  const [state, setState] = (0, import_react2.useState)("loading");
+  (0, import_react2.useEffect)(() => {
+    const controller = new AbortController();
+    async function scan() {
+      setState("loading");
+      try {
+        const response = await fetch("/skills-manager/installed", { signal: controller.signal });
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (!controller.signal.aborted) {
+          setRows(data);
+          setState("ready");
+        }
+      } catch {
+        if (!controller.signal.aborted) setState("error");
+      }
+    }
+    void scan();
+    return () => controller.abort();
+  }, [revision]);
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("small", { children: t.scope }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "button",
+        {
+          type: "button",
+          disabled: state === "loading",
+          onClick: () => refresh((r) => r + 1),
+          style: { cursor: "pointer", background: "none", border: 0, color: "var(--dsw-alias-link)" },
+          children: t.refresh
+        }
+      )
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { role: "status", style: { marginTop: 12 }, children: [
+      state === "loading" && t.loading,
+      state === "error" && t.error,
+      state === "ready" && !rows.length && t.empty
+    ] }),
+    state === "ready" && rows.map((row) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("article", { style: {
+      overflowWrap: "anywhere",
+      padding: "12px 0",
+      borderTop: "1px solid var(--dsw-alias-settings-card-stroke)"
+    }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: row.name }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { children: row.source ?? t.unknown }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("small", { children: [
+        t[row.scope],
+        " \xB7 ",
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("code", { children: row.path })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(SkillAction, { language, target: row, onRemoved: () => refresh((r) => r + 1) })
+    ] }, row.scope + ":" + row.path))
   ] });
 }
 

@@ -14,8 +14,10 @@ export function apply(ctx) {
       const lease = await ctx.agentPresets.acquireScope()
       try {
         for (let i = 0; i < 25; i++) {
-          const rows = await ctx.skills.list({ scope: lease.key })
-          if (rows.some(row => row.name === plan.name && row.path && resolve(row.path) === path)) return
+          const rows = await ctx.skills.list({ scope: lease.key,
+            cwd: plan.scope === 'project' ? process.cwd() : undefined })
+          const found = rows.some(row => row.name === plan.name && row.path && resolve(row.path) === path)
+          if (plan.kind === 'remove' ? !found : found) return
           await pause(200)
         }
         throw Error('discovery')

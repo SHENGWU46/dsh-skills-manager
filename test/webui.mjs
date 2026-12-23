@@ -84,6 +84,33 @@ try {
         await panel.getByRole('button', { name: zh ? '刷新' : 'Refresh' }).click()
         await panel.getByText('team/repo', { exact: true }).waitFor()
       }
+      if (process.env.DSH_TEST_MUTATIONS === '1') {
+        const uninstall = zh ? '卸载' : 'Uninstall'
+        const remove = async (label, cancel) => {
+          const row = panel.getByRole('article').filter({ hasText: label })
+          await row.getByRole('button', { name: uninstall, exact: true }).click()
+          const confirm = row.getByRole('button', { name: zh ? '确认卸载' : 'Confirm uninstall' })
+          await confirm.waitFor()
+          if (cancel) {
+            await row.getByRole('button', { name: zh ? '取消' : 'Cancel' }).click()
+            await confirm.waitFor({ state: 'hidden' })
+            await row.waitFor()
+          } else {
+            await confirm.click()
+            await row.waitFor({ state: 'hidden' })
+            await panel.getByText('team/repo', { exact: true }).waitFor()
+            assert.equal(await row.count(), 0)
+          }
+        }
+        await remove('find-skills/SKILL.md', true)
+        await remove('two.md', true)
+        if (zh) {
+          await remove('find-skills/SKILL.md', false)
+          await remove('two.md', false)
+          assert.equal(await panel.getByText('example', { exact: true }).count(), 1)
+        }
+        console.log(locale, 'uninstall confirmation and sibling checks OK')
+      }
       await page.route('**/skills-manager/installed', route => route.fulfill({ json: [] }))
       await tab(market).click()
       await tab(installed).click()
