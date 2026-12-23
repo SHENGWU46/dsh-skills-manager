@@ -32,6 +32,19 @@ var import_react = require("react");
 var import_jsx_runtime = require("react/jsx-runtime");
 var copy = {
   en: {
+    update: "Update",
+    reinstall: "Reinstall to set baseline",
+    confirm: "Confirm update",
+    confirmReinstall: "Confirm reinstall",
+    accept: "Replace local files",
+    done: "Updated and verified in DSH.",
+    folder: "Replaces the entire folder, including added files.",
+    file: "Replaces this file.",
+    flat: "This version requires a folder. Install it from the market instead.",
+    discovery: "DSH verification failed. Update rolled back.",
+    failedUpdate: "Update failed. Refresh and check again.",
+    user: "User",
+    project: "Launch project",
     check: "Check for updates",
     checking: "Checking\u2026",
     current: "Up to date",
@@ -52,6 +65,19 @@ var copy = {
     busy: "Another operation is in progress."
   },
   zh: {
+    update: "\u66F4\u65B0",
+    reinstall: "\u91CD\u65B0\u5B89\u88C5\u4EE5\u5EFA\u7ACB\u57FA\u51C6",
+    confirm: "\u786E\u8BA4\u66F4\u65B0",
+    confirmReinstall: "\u786E\u8BA4\u91CD\u65B0\u5B89\u88C5",
+    accept: "\u66FF\u6362\u672C\u5730\u6587\u4EF6",
+    done: "\u66F4\u65B0\u5B8C\u6210\uFF0CDSH \u5DF2\u9A8C\u8BC1\u3002",
+    folder: "\u5C06\u66FF\u6362\u6574\u4E2A\u6280\u80FD\u76EE\u5F55\uFF0C\u5305\u62EC\u672C\u5730\u65B0\u589E\u7684\u6587\u4EF6\u3002",
+    file: "\u5C06\u66FF\u6362\u5F53\u524D\u6587\u4EF6\u3002",
+    flat: "\u6B64\u7248\u672C\u5305\u542B\u9644\u5C5E\u6587\u4EF6\uFF0C\u8BF7\u4ECE\u6280\u80FD\u5E02\u573A\u6309\u76EE\u5F55\u5B89\u88C5\u3002",
+    discovery: "DSH \u9A8C\u8BC1\u5931\u8D25\uFF0C\u66F4\u65B0\u5DF2\u56DE\u6EDA\u3002",
+    failedUpdate: "\u66F4\u65B0\u5931\u8D25\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u65B0\u68C0\u67E5\u3002",
+    user: "\u7528\u6237\u7EA7",
+    project: "\u542F\u52A8\u9879\u76EE",
     check: "\u68C0\u67E5\u66F4\u65B0",
     checking: "\u68C0\u67E5\u4E2D\u2026",
     current: "\u5DF2\u662F\u6700\u65B0",
@@ -78,7 +104,10 @@ function Updates({ row, language, refresh }) {
   const [info, setInfo] = (0, import_react.useState)({});
   const [busy, setBusy] = (0, import_react.useState)(false);
   const [error, setError] = (0, import_react.useState)();
+  const [completed, setCompleted] = (0, import_react.useState)(false);
   async function send(body) {
+    const updating = body.action === "update" || body.action === "reinstall" || info.kind === "update" || info.kind === "reinstall";
+    setCompleted(false);
     setBusy(true);
     setError(void 0);
     try {
@@ -90,8 +119,20 @@ function Updates({ row, language, refresh }) {
       const data = await response.json();
       if (!response.ok) {
         setInfo({});
-        setError(Object.hasOwn(t, data.code) ? data.code : "failed");
+        setError(data.code !== "failed" && Object.hasOwn(t, data.code) ? data.code : updating ? "failedUpdate" : "failed");
+      } else if (data.done && updating) {
+        setCompleted(true);
+        setInfo({});
+        const check = await fetch("/skills-manager/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Skill-Manager": "1" },
+          body: JSON.stringify({ action: "check", scope: row.scope, key: row.path })
+        });
+        const result = await check.json();
+        if (check.ok) setInfo(result);
+        else setError("failed");
       } else if (data.done) refresh();
+      else if (data.warning) setInfo({ ...info, ...data });
       else setInfo(data);
     } catch {
       setInfo({});
@@ -109,7 +150,43 @@ function Updates({ row, language, refresh }) {
     cursor: "pointer"
   };
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginTop: 10 }, children: [
-    row.source ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    row.source && info.token ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+          info.source,
+          "/",
+          info.skillId
+        ] }),
+        " \u2192 ",
+        t[row.scope],
+        " \xB7 ",
+        row.path
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: row.path.includes("/") ? t.folder : t.file }),
+      info.warning && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { role: "alert", children: info.warning === "modified" ? t.modified : t.noLocal }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "button",
+          {
+            type: "button",
+            style,
+            disabled: busy,
+            onClick: () => void send({ token: info.token, acceptChanges: !!info.warning }),
+            children: info.warning ? t.accept : info.kind === "reinstall" ? t.confirmReinstall : t.confirm
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "button",
+          {
+            type: "button",
+            style,
+            disabled: busy,
+            onClick: () => void send({ token: info.token, cancel: true }),
+            children: t.cancel
+          }
+        )
+      ] })
+    ] }) : row.source ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
       "button",
       {
         type: "button",
@@ -183,6 +260,17 @@ function Updates({ row, language, refresh }) {
         )
       ] })
     ] }),
+    (info.status === "available" || info.canReinstall) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+      "button",
+      {
+        type: "button",
+        style,
+        disabled: busy,
+        onClick: () => void send({ action: info.canReinstall ? "reinstall" : "update" }),
+        children: info.canReinstall ? t.reinstall : t.update
+      }
+    ),
+    completed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: t.done }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { role: "status", children: [
       busy ? t.checking : error ? t[error] : info.status && t[info.status],
       !busy && info.local === "modified" && " \xB7 " + t.modified,

@@ -8,7 +8,7 @@ export const inject = ['webServer', 'skills', 'agentPresets']
 
 export function apply(ctx) {
   const act = createActions({
-    async verify(plan) {
+    async verify(plan, bundle) {
       const path = resolve(plan.root, plan.key)
       // Web profiles mount filesystem discovery on the default preset, not the global layer.
       const lease = await ctx.agentPresets.acquireScope()
@@ -17,7 +17,14 @@ export function apply(ctx) {
           const rows = await ctx.skills.list({ scope: lease.key,
             cwd: plan.scope === 'project' ? process.cwd() : undefined })
           const found = rows.some(row => row.name === plan.name && row.path && resolve(row.path) === path)
-          if (plan.kind === 'remove' ? !found : found) return
+          if (plan.kind === 'remove' && !found) return
+          if (found && bundle) {
+            const current = await ctx.skills.get(plan.name, { scope: lease.key,
+              cwd: plan.scope === 'project' ? process.cwd() : undefined })
+            const manifest = bundle.files.find(file => file.path === 'SKILL.md')
+            const expected = manifest.contents.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim()
+            if (current?.path && resolve(current.path) === path && current.content === expected) return
+          }
           await pause(200)
         }
         throw Error('discovery')
@@ -43,7 +50,7 @@ export function apply(ctx) {
         }
         res.end(JSON.stringify(await act(JSON.parse(body))))
       } catch (error) {
-        const code = ['stale', 'unsafe', 'discovery', 'busy', 'modified', 'source', 'network'].includes(error.message)
+        const code = ['stale', 'unsafe', 'discovery', 'busy', 'modified', 'source', 'network', 'flat'].includes(error.message)
           ? error.message : 'failed'
         res.writeHead(400).end(JSON.stringify({ code }))
       }

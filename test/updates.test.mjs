@@ -79,3 +79,113 @@ test('distinguishes missing or mismatched sources from unavailable network', asy
   f.respond = () => Response.json({ files: [file(body.replace('demo', 'other'))] })
   await assert.rejects(f.act(check), /source/)
 })
+const update = { ...check, action: 'update' }
+const newer = { hash: 'v2', files: [file(body + 'two'), file('docs', 'guide.md')] }
+
+test('a confirmed update publishes the reviewed snapshot and advances both baselines', async t => {
+  const f = await scenario(t)
+  await assert.rejects(f.act(update))
+  f.snapshot = newer
+  const plan = await f.act(update)
+  assert.equal(plan.kind, 'update')
+  assert.equal(plan.source, 'owner/repo')
+  assert.equal(await readFile(f.path, 'utf8'), body + 'one')
+  f.verify = async target => {
+    assert.equal(target.kind, 'update')
+    assert.equal(await readFile(f.path, 'utf8'), body + 'two')
+  }
+  await f.act({ token: plan.token })
+  assert.equal(await readFile(join(f.root, 'demo', 'guide.md'), 'utf8'), 'docs')
+  assert.deepEqual(await f.act(check), { status: 'current', local: 'clean' })
+})
+test('modified files need a second explicit confirmation and either cancellation preserves them', async t => {
+  const f = await scenario(t)
+  f.snapshot = newer
+  await writeFile(f.path, body + 'local')
+  const before = await readFile(f.index, 'utf8')
+  const first = await f.act(update)
+  await f.act({ token: first.token, cancel: true })
+  const warn = await f.act({ token: (await f.act(update)).token })
+  assert.equal(warn.warning, 'modified')
+  await f.act({ token: warn.token, cancel: true })
+  assert.equal(await readFile(f.index, 'utf8'), before)
+  assert.equal(await readFile(f.path, 'utf8'), body + 'local')
+  const next = await f.act({ token: (await f.act(update)).token })
+  await f.act({ token: next.token, acceptChanges: true })
+  assert.equal(await readFile(f.path, 'utf8'), body + 'two')
+})
+
+test('manual binding requires explicit reinstallation when no remote baseline exists', async t => {
+  const f = await scenario(t, true)
+  await f.act({ token: (await f.act(bind)).token })
+  await assert.rejects(f.act(update))
+  const plan = await f.act({ ...update, action: 'reinstall' })
+  const warning = await f.act({ token: plan.token })
+  assert.equal(warning.warning, 'unknown')
+  assert.equal(await readFile(f.path, 'utf8'), body + 'manual')
+  await f.act({ token: warning.token, acceptChanges: true })
+  assert.equal((await f.act(check)).status, 'current')
+})
+
+test('stale confirmations, offline downloads, unavailable sources and failed verification retain v1', async t => {
+  const f = await scenario(t)
+  const before = await readFile(f.index, 'utf8')
+  f.snapshot = newer
+  const plan = await f.act(update)
+  await writeFile(f.path, body + 'edit')
+  await assert.rejects(f.act({ token: plan.token }), /stale/)
+  assert.equal(await readFile(f.path, 'utf8'), body + 'edit')
+  await writeFile(f.path, body + 'one')
+  f.respond = () => { throw Error('interrupted') }
+  await assert.rejects(f.act(update), /network/)
+  f.respond = () => new Response('', { status: 410 })
+  await assert.rejects(f.act(update), /source/)
+  f.respond = null
+  f.verify = () => { throw Error('discovery') }
+  await assert.rejects(f.act({ token: (await f.act(update)).token }), /discovery/)
+  assert.equal(await readFile(f.index, 'utf8'), before)
+  assert.equal(await readFile(f.path, 'utf8'), body + 'one')
+  assert.deepEqual(await readdir(join(f.root, 'demo')), ['SKILL.md'])
+})
+
+test('rejects escaping, absolute and linked paths without modifying outside files', async t => {
+  const f = await scenario(t)
+  const outside = join(f.home, 'outside')
+  await mkdir(outside)
+  const canary = join(outside, 'keep')
+  await writeFile(canary, 'untouched')
+  for (const path of ['../outside/keep', canary, 'C:/other', '..\\other', '/absolute', 'x:stream']) {
+    f.snapshot = { hash: 'v2', files: [file(body + 'two'), file('bad', path)] }
+    await assert.rejects(f.act(update))
+  }
+  f.snapshot = newer
+  await symlink(outside, join(f.root, 'demo', 'link'), 'junction')
+  await assert.rejects(f.act(update), /unsafe/)
+  assert.equal(await readFile(canary, 'utf8'), 'untouched')
+  assert.equal(await readFile(f.path, 'utf8'), body + 'one')
+})
+
+test('flat manual skills remain files and never spill sidecars into adjacent paths', async t => {
+  const f = await scenario(t, true)
+  await writeFile(join(f.root, 'custom.md'), body + 'flat')
+  const flat = { ...bind, key: 'custom.md' }
+  await f.act({ token: (await f.act(flat)).token })
+  const reinstall = { ...flat, action: 'reinstall' }
+  f.snapshot = newer
+  await assert.rejects(f.act(reinstall), /flat/)
+  f.snapshot = { hash: 'v2', files: [file(body + 'two')] }
+  const warn = await f.act({ token: (await f.act(reinstall)).token })
+  await f.act({ token: warn.token, acceptChanges: true })
+  assert.equal(await readFile(join(f.root, 'custom.md'), 'utf8'), body + 'two')
+  assert.equal(await readFile(f.path, 'utf8'), body + 'manual')
+})
+test('staging failure keeps the old release and leaves no temporary files', async t => {
+  const f = await scenario(t)
+  const before = await readFile(f.index, 'utf8')
+  f.snapshot = { hash: 'v2', files: [file(body + 'two'), file('collision', 'docs'), file('help', 'docs/help.md')] }
+  const plan = await f.act(update)
+  await assert.rejects(f.act({ token: plan.token }))
+  assert.equal(await readFile(f.path, 'utf8'), body + 'one')
+  assert.equal(await readFile(f.index, 'utf8'), before)
+  assert.deepEqual((await readdir(f.root)).sort(), ['.dsh-skills-manager.json', 'demo'])
+})

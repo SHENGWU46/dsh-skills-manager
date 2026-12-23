@@ -1,3 +1,5 @@
+import { readFile, writeFile, lstat } from 'node:fs/promises'
+import { join, resolve, sep } from 'node:path'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 
@@ -88,6 +90,47 @@ try {
         const skill = panel.getByRole('article').filter({ hasText: 'find-skills/SKILL.md' })
         await skill.getByRole('button', { name: zh ? '检查更新' : 'Check for updates' }).click()
         await skill.getByText(zh ? '已是最新' : 'Up to date', { exact: true }).waitFor()
+        if (process.env.DSH_UPDATE_FIXTURE === '1') {
+          // Reproduce an older, edited installation only inside the isolated test profile.
+          const home = resolve(process.env.DSH_HOME)
+          assert.ok(home.startsWith(resolve('.test-home') + sep))
+          const root = join(home, 'skills')
+          const index = join(root, '.dsh-skills-manager.json')
+          const manifest = join(root, 'find-skills', 'SKILL.md')
+          for (const path of [home, root, index, join(root, 'find-skills'), manifest]) {
+            assert.equal((await lstat(path)).isSymbolicLink(), false)
+          }
+          const data = JSON.parse(await readFile(index, 'utf8'))
+          const entry = data.entries['find-skills/SKILL.md']
+          assert.equal(entry.source, 'vercel-labs/skills')
+          const expected = await readFile(manifest, 'utf8')
+          const edited = expected + '\n\nTemporary offline edit'
+          entry.remoteHash = 'test-previous-version'
+          await writeFile(index, JSON.stringify(data))
+          await writeFile(manifest, edited)
+          const click = name => skill.getByRole('button', { name, exact: true }).click()
+          for (const step of [1, 2, 3]) {
+            await click(zh ? '检查更新' : 'Check for updates')
+            await click(zh ? '更新' : 'Update')
+            if (step > 1) {
+              await click(zh ? '确认更新' : 'Confirm update')
+              await skill.getByRole('alert').waitFor()
+            }
+            if (step < 3) {
+              await click(zh ? '取消' : 'Cancel')
+              await skill.getByRole('button', { name: zh ? '检查更新' : 'Check for updates' }).waitFor()
+              assert.equal(await readFile(manifest, 'utf8'), edited)
+              assert.equal(JSON.parse(await readFile(index, 'utf8')).entries['find-skills/SKILL.md'].remoteHash,
+                'test-previous-version')
+            } else {
+              await click(zh ? '替换本地文件' : 'Replace local files')
+              await skill.getByText(zh ? '更新完成，DSH 已验证。' : 'Updated and verified in DSH.').waitFor()
+              await skill.getByText(zh ? '已是最新' : 'Up to date', { exact: true }).waitFor()
+              assert.equal(await readFile(manifest, 'utf8'), expected)
+            }
+          }
+          console.log(locale, 'controlled prior baseline, both cancellations and live update OK')
+        }
         const manual = panel.getByRole('article').filter({ hasText: 'two.md' })
         await manual.getByRole('textbox').fill('https://wrong.invalid/example')
         await manual.getByRole('button', { name: zh ? '核对来源' : 'Review source' }).click()
