@@ -13,8 +13,16 @@ try {
     page.setDefaultTimeout(15000)
     page.on('pageerror', e => console.error(e.message.slice(0, 200)))
     try {
+      page.on('response', r => {
+        if (r.url().includes('/skills-manager/')) console.log(locale, r.status(), new URL(r.url()).pathname)
+      })
       await page.goto(url)
       await page.locator('[data-slot="settings.launcher"]').first().waitFor()
+      const notice = page.getByText(/^(Preview Notice|预览版说明)$/)
+      if (await notice.isVisible() || await notice.waitFor({ timeout: 3500 }).then(() => true, () => false)) {
+        await page.getByRole('button', { name: /^(Continue|继续)$/ }).click()
+        await notice.waitFor({ state: 'hidden' })
+      }
       await page.keyboard.press('Control+Alt+,')
       const dialog = page.locator('[data-shortcut-modal="settings"]')
       await dialog.getByText(title, { exact: true }).first().click()
@@ -25,9 +33,23 @@ try {
       await dialog.getByRole('tabpanel', { name: installed }).waitFor()
       await page.keyboard.press('ArrowLeft')
       await dialog.getByRole('tabpanel', { name: market }).waitFor()
-      console.log(locale, 'settings navigation and tabs OK')
+      const zh = locale === 'zh-CN'
+      await tab(installed).click()
+      const panel = dialog.getByRole('tabpanel', { name: installed })
+      if (process.env.DSH_TEST_FIXTURES === '1') {
+        await panel.getByText('team/repo', { exact: true }).waitFor()
+        await panel.getByText(zh ? '来源未知' : 'Unknown source', { exact: true }).waitFor()
+        assert.equal(await panel.getByText('example', { exact: true }).count(), 2)
+        await panel.getByRole('button', { name: zh ? '刷新' : 'Refresh' }).click()
+        await panel.getByText('team/repo', { exact: true }).waitFor()
+      }
+      await page.route('**/skills-manager/installed', route => route.fulfill({ json: [] }))
+      await tab(market).click()
+      await tab(installed).click()
+      await panel.getByText(zh ? '未找到本机技能。' : 'No local skills found.').waitFor()
+      console.log(locale, 'installed list and empty state OK')
     } catch (error) {
-      console.error((await page.locator('body').innerText()).slice(0, 650))
+      console.error((await page.locator('body').innerText()).slice(-550))
       throw error
     } finally {
       await page.close()
