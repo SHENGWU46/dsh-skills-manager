@@ -1,19 +1,21 @@
 import { useId, useRef, useState } from 'react'
 
+import { Market } from './Market'
+
 const en = {
+  language: 'en',
   title: 'Skill Manager',
   market: 'Skill Market',
   installed: 'Installed',
-  marketHint: 'Search and installation from Skills.sh are not available in this preview.',
   installedHint: 'This preview does not read or change your local skills.',
 }
 type Key = keyof typeof en
 type Translate = (key: Key) => string
 const zh: typeof en = {
+  language: 'zh',
   title: '技能管理',
   market: '技能市场',
   installed: '已安装',
-  marketHint: '当前预览版暂未开放 Skills.sh 搜索与安装。',
   installedHint: '当前预览版不会读取或修改本机技能。',
 }
 
@@ -84,7 +86,7 @@ function SkillManager({ t }: { t: Translate }) {
           style={{ marginTop: 16, padding: 20, borderRadius: 'var(--dsw-radius-xl)',
             border: '1px solid var(--dsw-alias-settings-card-stroke)',
             background: 'var(--dsw-alias-settings-card-fill)', fontSize: 14, lineHeight: 1.6 }}>
-          {t(tab === 'market' ? 'marketHint' : 'installedHint')}
+          {tab === 'market' ? <Market language={t('language') === 'zh' ? 'zh' : 'en'} /> : t('installedHint')}
         </div>
       ))}
     </section>
