@@ -13,8 +13,16 @@ try {
     page.setDefaultTimeout(15000)
     page.on('pageerror', e => console.error(e.message.slice(0, 200)))
     try {
+      page.on('response', r => {
+        if (r.url().includes('/skills-manager/')) console.log(locale, r.status(), new URL(r.url()).pathname)
+      })
       await page.goto(url)
       await page.locator('[data-slot="settings.launcher"]').first().waitFor()
+      const notice = page.getByText(/^(Preview Notice|预览版说明)$/)
+      if (await notice.isVisible() || await notice.waitFor({ timeout: 3500 }).then(() => true, () => false)) {
+        await page.getByRole('button', { name: /^(Continue|继续)$/ }).click()
+        await notice.waitFor({ state: 'hidden' })
+      }
       await page.keyboard.press('Control+Alt+,')
       const dialog = page.locator('[data-shortcut-modal="settings"]')
       await dialog.getByText(title, { exact: true }).first().click()
@@ -25,9 +33,39 @@ try {
       await dialog.getByRole('tabpanel', { name: installed }).waitFor()
       await page.keyboard.press('ArrowLeft')
       await dialog.getByRole('tabpanel', { name: market }).waitFor()
-      console.log(locale, 'settings navigation and tabs OK')
+      const zh = locale === 'zh-CN'
+      const input = dialog.getByRole('searchbox')
+      await input.fill('find-skills')
+      await input.press('Enter')
+      const link = dialog.locator('a[href="https://www.skills.sh/vercel-labs/skills/find-skills"]')
+      await link.waitFor({ timeout: 25000 })
+      const text = await link.locator('..').innerText()
+      assert.match(text, /vercel-labs\/skills/)
+      assert.match(text, /discover|find and install/i)
+      assert.match(text, zh ? /安装量/ : /Installs/)
+      let release
+      const gate = new Promise(resolve => { release = resolve })
+      let attempt = 0
+      await page.route('**/skills-manager/search?*', async route => {
+        if (++attempt === 1) {
+          await gate
+          return route.fulfill({ json: [] })
+        }
+        if (attempt === 2) return route.abort()
+        return route.fulfill({ json: [] })
+      })
+      await input.fill('no-results')
+      await input.press('Enter')
+      await dialog.getByText(zh ? '正在搜索…' : 'Searching…').waitFor()
+      release()
+      const empty = dialog.getByText(zh ? '未找到匹配技能' : 'No matching skills', { exact: false })
+      await empty.waitFor()
+      await input.press('Enter')
+      await dialog.getByRole('button', { name: zh ? '重试' : 'Retry' }).click()
+      await empty.waitFor()
+      console.log(locale, 'live search, loading, empty, network failure and retry OK')
     } catch (error) {
-      console.error((await page.locator('body').innerText()).slice(0, 650))
+      console.error((await page.locator('body').innerText()).slice(-550))
       throw error
     } finally {
       await page.close()
