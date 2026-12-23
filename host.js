@@ -1,7 +1,7 @@
 import { createActions } from './actions.js'
 import { resolve } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
-import { search } from './market.js'
+import { search, createBrowser } from './market.js'
 import { listLocal } from './local.js'
 
 export const inject = ['webServer', 'skills', 'agentPresets']
@@ -77,6 +77,11 @@ export function apply(ctx) {
       },
     }), 'skills-manager: ' + name)
   }
+  const browse = createBrowser()
+  register('browse', params => {
+    const page = params.get('page') ?? '0'
+    return /^\d{1,4}$/.test(page) ? browse(Number(page)) : null
+  })
   register('search', params => {
     const query = params.get('q')?.trim()
     return query && query.length <= 128 ? search(query) : null

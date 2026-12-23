@@ -508,6 +508,11 @@ var import_react4 = require("react");
 var import_jsx_runtime4 = require("react/jsx-runtime");
 var copy4 = {
   en: {
+    popular: "Popular on Skills.sh",
+    more: "Load more",
+    loading: "Loading skills\u2026",
+    unavailable: "Could not load popular skills.",
+    none: "No popular skills available.",
     prompt: "Search Skills.sh",
     action: "Search",
     busy: "Searching\u2026",
@@ -518,6 +523,11 @@ var copy4 = {
     missing: "Summary unavailable. Open the skill for details."
   },
   zh: {
+    popular: "Skills.sh \u70ED\u95E8\u6280\u80FD",
+    more: "\u52A0\u8F7D\u66F4\u591A",
+    loading: "\u6B63\u5728\u52A0\u8F7D\u6280\u80FD\u2026",
+    unavailable: "\u6682\u65F6\u65E0\u6CD5\u52A0\u8F7D\u70ED\u95E8\u6280\u80FD\u3002",
+    none: "\u6682\u65E0\u70ED\u95E8\u6280\u80FD\u3002",
     prompt: "\u641C\u7D22 Skills.sh \u6280\u80FD",
     action: "\u641C\u7D22",
     busy: "\u6B63\u5728\u641C\u7D22\u2026",
@@ -531,32 +541,51 @@ var copy4 = {
 function Market({ language }) {
   const t = copy4[language];
   const [query, setQuery] = (0, import_react4.useState)("");
-  const [results, setResults] = (0, import_react4.useState)([]);
-  const [state, setState] = (0, import_react4.useState)("idle");
+  const [popular, setPopular] = (0, import_react4.useState)([]);
+  const [matches, setMatches] = (0, import_react4.useState)([]);
+  const [more, setMore] = (0, import_react4.useState)(false);
+  const [term, setTerm] = (0, import_react4.useState)("");
+  const [state, setState] = (0, import_react4.useState)("loading");
   const current = (0, import_react4.useRef)(null);
-  (0, import_react4.useEffect)(() => () => current.current?.abort(), []);
-  async function submit() {
-    const term = query.trim();
-    if (!term) return;
+  const results = term ? matches : popular;
+  (0, import_react4.useEffect)(() => {
+    void load("");
+    return () => current.current?.abort();
+  }, []);
+  async function load(text, page = 0) {
     current.current?.abort();
     const controller = new AbortController();
     current.current = controller;
+    setTerm(text);
     setState("loading");
     try {
-      const response = await fetch(
-        "/skills-manager/search?q=" + encodeURIComponent(term),
-        { signal: controller.signal }
-      );
+      const path = text ? "search?q=" + encodeURIComponent(text) : "browse?page=" + page;
+      const response = await fetch("/skills-manager/" + path, { signal: controller.signal });
       if (!response.ok) throw Error();
       const data = await response.json();
-      if (!controller.signal.aborted) {
-        setResults(data);
-        setState("done");
+      if (controller.signal.aborted) return;
+      if (text) setMatches(data);
+      else {
+        setPopular((previous) => page ? [...previous, ...data.rows] : data.rows);
+        setMore(data.more);
       }
+      setState("done");
     } catch {
       if (!controller.signal.aborted) setState("error");
     }
   }
+  function change(value) {
+    setQuery(value);
+    if (!value.trim() && term) {
+      current.current?.abort();
+      if (!popular.length) void load("");
+      else {
+        setTerm("");
+        setState("done");
+      }
+    }
+  }
+  const disabled = !query.trim() || state === "loading" && term === query.trim();
   return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
     /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
       "form",
@@ -564,7 +593,7 @@ function Market({ language }) {
         role: "search",
         onSubmit: (e) => {
           e.preventDefault();
-          void submit();
+          if (!disabled) void load(query.trim());
         },
         style: { display: "flex", gap: 10 },
         children: [
@@ -576,7 +605,7 @@ function Market({ language }) {
               "aria-label": t.prompt,
               placeholder: t.prompt,
               value: query,
-              onChange: (e) => setQuery(e.target.value),
+              onChange: (e) => change(e.target.value),
               style: {
                 flex: 1,
                 minWidth: 0,
@@ -592,28 +621,29 @@ function Market({ language }) {
             "button",
             {
               type: "submit",
-              disabled: !query.trim() || state === "loading",
+              disabled,
               style: {
                 padding: "7px 14px",
                 borderRadius: 9,
                 border: 0,
                 color: "white",
                 background: "#315bcc",
-                opacity: !query.trim() || state === "loading" ? 0.55 : 1,
+                opacity: disabled ? 0.55 : 1,
                 cursor: "pointer"
               },
-              children: state === "error" ? t.retry : t.action
+              children: state === "error" && term && term === query.trim() ? t.retry : t.action
             }
           )
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { role: "status", style: { marginTop: state === "idle" ? 0 : 12 }, children: [
-      state === "loading" && t.busy,
-      state === "error" && t.error,
-      state === "done" && !results.length && t.empty
+    !term && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("h3", { style: { fontSize: 15, margin: "16px 0 8px" }, children: t.popular }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { role: "status", style: { marginTop: 8 }, children: [
+      term && state === "loading" && t.busy,
+      term && state === "error" && t.error,
+      state === "done" && !results.length && (term ? t.empty : t.none)
     ] }),
-    state === "done" && results.map((row) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("article", { style: {
+    (!term || state === "done") && results.map((row) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("article", { style: {
       padding: "14px 0",
       overflowWrap: "anywhere",
       borderTop: "1px solid var(--dsw-alias-settings-card-stroke)"
@@ -640,7 +670,23 @@ function Market({ language }) {
         row.installs.toLocaleString(language)
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(SkillAction, { language, id: new URL(row.href).pathname.slice(1) })
-    ] }, row.href))
+    ] }, row.href)),
+    !term && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { role: "status", style: { textAlign: "center", marginTop: 8 }, children: [
+      state === "loading" && t.loading,
+      state === "error" && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
+        t.unavailable,
+        " "
+      ] }),
+      state !== "loading" && (state === "error" || more) && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        "button",
+        {
+          type: "button",
+          onClick: () => void load("", Math.ceil(popular.length / 6)),
+          style: { cursor: "pointer", color: "var(--dsw-alias-link)", padding: "6px 12px" },
+          children: state === "error" ? t.retry : t.more
+        }
+      )
+    ] })
   ] });
 }
 

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { search } from '../market.js'
+import { search, createBrowser } from '../market.js'
 
 const item = { id: 'vercel-labs/skills/find-skills', name: 'find-skills',
   source: 'vercel-labs/skills', skillId: 'find-skills', installs: 1024 }
@@ -43,4 +43,41 @@ test('a missing summary leaves the correct link and does not hide other results'
     : new Response('<meta name="description" content="Find it">'))
   assert.deepEqual(rows.map(row => row.description), ['Find it', null])
   assert.equal(rows[1].href, 'https://www.skills.sh/other/repo/find-skills')
+})
+
+function homepage(skills) {
+  const line = '59:' + JSON.stringify(['$', '$L67', null, { initialSkills: skills }]) + '\n'
+  return new Response([line.slice(0, 48), line.slice(48)].map(chunk =>
+    '<script>self.__next_f.push(' + JSON.stringify([1, chunk]) + ')</script>').join(''))
+}
+
+test('browse loads the live homepage in order, paging without a search term', async () => {
+  const skills = Array.from({ length: 7 }, (_, i) => ({
+    name: 'Skill ' + i, source: item.source, skillId: 's' + i, installs: 123 - i, weeklyInstalls: [1, 2],
+  }))
+  let visits = 0
+  const browse = createBrowser(async url => {
+    if (String(url) === 'https://www.skills.sh/') { visits++; return homepage(skills) }
+    assert.match(String(url), /^https:\/\/www\.skills\.sh\/vercel-labs\/skills\/s\d$/)
+    return new Response('<meta name="description" content="Live detail">')
+  })
+  const first = await browse(0)
+  assert.equal(first.rows.length, 6)
+  assert.equal(first.rows[0].description, 'Live detail')
+  assert.equal(first.more, true)
+  const next = await browse(1)
+  assert.deepEqual(next.rows.map(row => row.name), ['Skill 6'])
+  assert.equal(next.more, false)
+  assert.equal(visits, 1)
+})
+
+test('browse rejects missing data, retries and validates detail paths', async () => {
+  let tries = 0
+  const browse = createBrowser(async () => {
+    if (++tries === 1) return new Response('<html>Unavailable</html>')
+    return homepage([])
+  })
+  await assert.rejects(browse(0))
+  assert.deepEqual(await browse(0), { rows: [], more: false })
+  await assert.rejects(createBrowser(async () => homepage([{ ...item, skillId: '..' }]))(0))
 })
