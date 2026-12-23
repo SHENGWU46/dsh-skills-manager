@@ -43,7 +43,7 @@ export function apply(ctx) {
         }
         res.end(JSON.stringify(await act(JSON.parse(body))))
       } catch (error) {
-        const code = ['stale', 'unsafe', 'discovery', 'busy', 'modified', 'source'].includes(error.message)
+        const code = ['stale', 'unsafe', 'discovery', 'busy', 'modified', 'source', 'network'].includes(error.message)
           ? error.message : 'failed'
         res.writeHead(400).end(JSON.stringify({ code }))
       }

@@ -85,6 +85,14 @@ try {
         await panel.getByText('team/repo', { exact: true }).waitFor()
       }
       if (process.env.DSH_TEST_MUTATIONS === '1') {
+        const skill = panel.getByRole('article').filter({ hasText: 'find-skills/SKILL.md' })
+        await skill.getByRole('button', { name: zh ? '检查更新' : 'Check for updates' }).click()
+        await skill.getByText(zh ? '已是最新' : 'Up to date', { exact: true }).waitFor()
+        const manual = panel.getByRole('article').filter({ hasText: 'two.md' })
+        await manual.getByRole('textbox').fill('https://wrong.invalid/example')
+        await manual.getByRole('button', { name: zh ? '核对来源' : 'Review source' }).click()
+        await manual.getByText(zh ? /链接无效/ : /Invalid link/).waitFor()
+        console.log(locale, 'live version check and source validation OK')
         const uninstall = zh ? '卸载' : 'Uninstall'
         const remove = async (label, cancel) => {
           const row = panel.getByRole('article').filter({ hasText: label })

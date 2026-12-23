@@ -1,3 +1,4 @@
+import { Updates } from './Updates'
 import { SkillAction } from './SkillAction'
 import { useEffect, useState } from 'react'
 
@@ -55,6 +56,7 @@ export function Installed({ language }: { language: 'en' | 'zh' }) {
         <strong>{row.name}</strong>
         <div>{row.source ?? t.unknown}</div>
         <small>{t[row.scope]} · <code>{row.path}</code></small>
+        <Updates row={row} language={language} refresh={() => refresh(r => r + 1)} />
         <SkillAction language={language} target={row} onRemoved={() => refresh(r => r + 1)} />
       </article>)}
   </>
