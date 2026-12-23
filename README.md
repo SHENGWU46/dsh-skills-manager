@@ -2,12 +2,14 @@
 
 在 DeepSeek Harness 的 WebUI 设置中打开 **技能管理**。当前预览版支持中英文导航、技能市场和已安装两个标签页。支持搜索 Skills.sh 和查看本机列表。支持经确认安装与卸载，支持检查和执行更新。
 
-## 安装预览版
+[下载分步演示（MP4）](docs/demo.mp4?raw=true) · [查看验收记录](docs/ACCEPTANCE.md)
 
-在已安装 DSH 与 pnpm 的终端执行以下命令。命令使用当前预览分支（分支合并后可移除 # 及后面的分支名），仓库随附构建产物，无需安装开发依赖。
+## 从 GitHub 安装
+
+在已安装 DSH 与 pnpm 的终端执行以下命令。命令从公开仓库的默认分支安装，仓库随附构建产物，无需安装开发依赖。
 
 ```sh
-dsh plugin --profile web add github:SHENGWU46/dsh-skills-manager#feat/6-safe-updates
+dsh plugin --profile web add github:SHENGWU46/dsh-skills-manager
 ```
 
 启动或重启 `dsh web`，进入 **设置 → 技能管理**（Settings → Skill Manager）。点击标签或使用左右方向键、Home 和 End 切换。界面跟随 DSH 语言。
