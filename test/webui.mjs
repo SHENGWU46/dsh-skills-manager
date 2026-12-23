@@ -64,6 +64,20 @@ try {
       await dialog.getByRole('button', { name: zh ? '重试' : 'Retry' }).click()
       await empty.waitFor()
       console.log(locale, 'live search, loading, empty, network failure and retry OK')
+      await tab(installed).click()
+      const panel = dialog.getByRole('tabpanel', { name: installed })
+      if (process.env.DSH_TEST_FIXTURES === '1') {
+        await panel.getByText('team/repo', { exact: true }).waitFor()
+        await panel.getByText(zh ? '来源未知' : 'Unknown source', { exact: true }).waitFor()
+        assert.equal(await panel.getByText('example', { exact: true }).count(), 2)
+        await panel.getByRole('button', { name: zh ? '刷新' : 'Refresh' }).click()
+        await panel.getByText('team/repo', { exact: true }).waitFor()
+      }
+      await page.route('**/skills-manager/installed', route => route.fulfill({ json: [] }))
+      await tab(market).click()
+      await tab(installed).click()
+      await panel.getByText(zh ? '未找到本机技能。' : 'No local skills found.').waitFor()
+      console.log(locale, 'installed list and empty state OK')
     } catch (error) {
       console.error((await page.locator('body').innerText()).slice(-550))
       throw error

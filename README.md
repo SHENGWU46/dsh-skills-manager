@@ -1,13 +1,13 @@
 # DSH Skills Manager
 
-在 DeepSeek Harness 的 WebUI 设置中打开 **技能管理**。当前预览版支持中英文导航、技能市场和已安装两个标签页。在技能市场输入关键词即可查看最多六个 Skills.sh 结果，点击名称打开详情。技能安装和本机列表尚未开放。
+在 DeepSeek Harness 的 WebUI 设置中打开 **技能管理**。当前预览版支持中英文导航、技能市场和已安装两个标签页。支持搜索 Skills.sh 和查看本机列表。安装、更新、卸载尚未开放。
 
 ## 安装预览版
 
 在已安装 DSH 与 pnpm 的终端执行以下命令。命令使用当前预览分支（分支合并后可移除 # 及后面的分支名），仓库随附构建产物，无需安装开发依赖。
 
 ```sh
-dsh plugin --profile web add github:SHENGWU46/dsh-skills-manager#feat/2-market-search
+dsh plugin --profile web add github:SHENGWU46/dsh-skills-manager#feat/3-local-skills
 ```
 
 启动或重启 `dsh web`，进入 **设置 → 技能管理**（Settings → Skill Manager）。点击标签或使用左右方向键、Home 和 End 切换。界面跟随 DSH 语言。
@@ -17,6 +17,12 @@ dsh plugin --profile web add github:SHENGWU46/dsh-skills-manager#feat/2-market-s
 ## 技能市场
 
 搜索和详情请求由 DSH 宿主发往 www.skills.sh。搜索结果附带来源、安装量和原页链接，简介取自对应详情页。若某一条简介不可用，仍可查看原页。没有匹配结果时可更换关键词，网络失败时可重试。
+
+## 已安装
+
+打开标签页或点击刷新，重新读取 DSH 用户技能目录和启动目录所属项目的 DSH 技能目录。项目位置取宿主启动目录向上最近的 Git 仓库，找不到时取启动目录。列表不随会话工作区切换。当前不扫描其他工具、外部链接、系统保留项或额外自定义目录。
+
+同时识别目录形式和单文件 Markdown 技能，显示级别与相对位置。来源只使用同目录下插件记录的精确路径匹配，缺少有效记录时显示来源未知，不按同名推断。当前仅提供只读视图。
 
 ## 开发与测试
 
