@@ -10,7 +10,7 @@ async function info(path) {
   }
 }
 
-async function projectHome(cwd) {
+export async function projectHome(cwd) {
   for (let dir = cwd; ; dir = dirname(dir)) {
     if (await info(join(dir, '.git'))) return join(dir, '.dsh')
     if (dir === dirname(dir)) return join(cwd, '.dsh')

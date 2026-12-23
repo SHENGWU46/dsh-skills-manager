@@ -1,13 +1,14 @@
+import { SkillAction } from './SkillAction'
 import { useEffect, useState } from 'react'
 
 type Row = { name: string; path: string; source: string | null; scope: 'user' | 'project' }
 const copy = {
   en: { user: 'User', project: 'Launch project', unknown: 'Unknown source', refresh: 'Refresh',
     empty: 'No local skills found.', error: 'Unable to read local skills.', loading: 'Reading local skills…',
-    scope: 'DSH skill directories · Read-only preview' },
+    scope: 'DSH skill directories' },
   zh: { user: '用户级', project: '启动项目', unknown: '来源未知', refresh: '刷新',
     empty: '未找到本机技能。', error: '无法读取本机技能。', loading: '正在读取本机技能…',
-    scope: 'DSH 技能目录 · 当前仅供查看' },
+    scope: 'DSH 技能目录' },
 }
 
 export function Installed({ language }: { language: 'en' | 'zh' }) {
@@ -54,6 +55,7 @@ export function Installed({ language }: { language: 'en' | 'zh' }) {
         <strong>{row.name}</strong>
         <div>{row.source ?? t.unknown}</div>
         <small>{t[row.scope]} · <code>{row.path}</code></small>
+        <SkillAction language={language} target={row} onRemoved={() => refresh(r => r + 1)} />
       </article>)}
   </>
 }

@@ -100,3 +100,61 @@ test('refuses a linked installation target', async t => {
   await assert.rejects(f.act(install), /unsafe/)
   assert.equal(await readFile(join(outside, 'SKILL.md'), 'utf8'), manifest)
 })
+
+const remove = { action: 'remove', scope: 'user', key: 'sample/SKILL.md' }
+
+test('cancel preserves installed contents, confirmation removes only the selected item', async t => {
+  const f = await fixture(t)
+  await f.act({ token: (await f.act(install)).token })
+  await writeFile(join(f.root, 'other.md'), manifest)
+  const first = await f.act(remove)
+  assert.equal(first.source, 'team/repo')
+  await f.act({ token: first.token, cancel: true })
+  assert.equal(await readFile(join(f.target, 'SKILL.md'), 'utf8'), manifest)
+  await f.act({ token: (await f.act(remove)).token })
+  await assert.rejects(readFile(join(f.target, 'SKILL.md')), { code: 'ENOENT' })
+  assert.deepEqual(JSON.parse(await readFile(f.index, 'utf8')).entries, {})
+  assert.equal(await readFile(join(f.root, 'other.md'), 'utf8'), manifest)
+})
+
+test('manual project skill with no record can be removed without deleting its namesake', async t => {
+  const f = await fixture(t)
+  await mkdir(f.root)
+  const project = join(f.home, '.dsh', 'skills')
+  await mkdir(project, { recursive: true })
+  for (const root of [f.root, project]) await writeFile(join(root, 'other.md'), manifest)
+  const preview = await f.act({ action: 'remove', scope: 'project', key: 'other.md' })
+  assert.equal(preview.source, null)
+  await f.act({ token: preview.token })
+  assert.deepEqual(await readdir(project), [])
+  assert.equal(await readFile(join(f.root, 'other.md'), 'utf8'), manifest)
+})
+
+test('invalid targets, links, and files edited after confirmation are protected', async t => {
+  const f = await fixture(t)
+  const outside = join(f.home, 'outside')
+  await mkdir(outside)
+  await mkdir(f.root)
+  await writeFile(join(outside, 'SKILL.md'), manifest)
+  await symlink(outside, f.target, 'junction')
+  for (const key of ['../outside/SKILL.md', join(outside, 'SKILL.md'), 'sample/SKILL.md',
+    '..\\outside\\SKILL.md', '.dsh-skills-manager.json']) {
+    await assert.rejects(f.act({ ...remove, key }))
+  }
+  await writeFile(join(f.root, 'old.md'), manifest)
+  const preview = await f.act({ ...remove, key: 'old.md' })
+  await writeFile(join(f.root, 'old.md'), manifest + 'edit')
+  await assert.rejects(f.act({ token: preview.token }), /stale/)
+  assert.equal(await readFile(join(f.root, 'old.md'), 'utf8'), manifest + 'edit')
+  assert.equal(await readFile(join(outside, 'SKILL.md'), 'utf8'), manifest)
+})
+
+test('a failed removal check restores the original file and record', async t => {
+  const f = await fixture(t)
+  await f.act({ token: (await f.act(install)).token })
+  const before = await readFile(f.index, 'utf8')
+  const fail = createActions({ home: f.home, cwd: f.home, verify: async () => { throw Error('discovery') } })
+  await assert.rejects(fail({ token: (await fail(remove)).token }), /discovery/)
+  assert.equal(await readFile(join(f.target, 'SKILL.md'), 'utf8'), manifest)
+  assert.equal(await readFile(f.index, 'utf8'), before)
+})
