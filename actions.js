@@ -52,10 +52,17 @@ async function ledger(root) {
 
 async function download(id, request) {
   requireSafe(typeof id === 'string' && id.length <= 300 && id.includes('/') && id.split('/').every(validId))
-  const response = await request('https://www.skills.sh/api/download/' + id,
-    { redirect: 'error', signal: AbortSignal.timeout(15000) })
-  if (!response.ok) throw Error('source')
-  const { files, hash } = await response.json()
+  let payload
+  try {
+    const response = await request('https://www.skills.sh/api/download/' + id,
+      { redirect: 'error', signal: AbortSignal.timeout(15000) })
+    if (!response.ok) throw Error(response.status >= 500 || response.status === 429 ? 'network' : 'source')
+    payload = await response.json()
+  } catch (error) {
+    if (error.message === 'source' || error instanceof SyntaxError) throw Error('source')
+    throw Error('network')
+  }
+  const { files, hash } = payload ?? {}
   if (!Array.isArray(files) || !files.length) throw Error('source')
   requireSafe(files.length <= 512)
   const names = new Set()
@@ -75,7 +82,7 @@ async function download(id, request) {
   if (typeof meta?.name !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(meta.name) ||
       typeof meta.description !== 'string' || !meta.description.trim()) throw Error('source')
   segment(meta.name)
-  return { name: meta.name, files, remoteHash: typeof hash === 'string' && hash ? hash : null,
+  return { name: meta.name, files, remoteHash: typeof hash === 'string' && hash.trim() ? hash : null,
     source: id.slice(0, id.lastIndexOf('/')), skillId: id.split('/').at(-1) }
 }
 
@@ -117,7 +124,7 @@ async function describe(home, bundle) {
 }
 
 // Only exact keys rediscovered by the host are eligible. Never resolve caller-supplied paths.
-async function describeRemoval(home, cwd, input) {
+async function describeTarget(home, cwd, input) {
   const row = (await listLocal({ home, cwd })).find(item =>
     item.scope === input.scope && item.path === input.key)
   requireSafe(row)
@@ -129,6 +136,36 @@ async function describeRemoval(home, cwd, input) {
   const data = await ledger(root)
   return { kind: 'remove', root, target, key: row.path, name: row.name, localHash, data,
     scope: row.scope, source: row.source, conflicts: [], modified: false }
+}
+
+function sourceId(value) {
+  if (typeof value !== 'string') throw Error('source')
+  const match = value.trim().match(/^https:\/\/(?:www\.)?skills\.sh\/([^?#]+?)\/?$/i)
+  if (!match || !match[1].includes('/') || !match[1].split('/').every(validId)) throw Error('source')
+  return match[1]
+}
+
+async function bindSource(plan, { source, skillId }) {
+  // Confirming provenance proves neither the local version nor its edit history.
+  plan.data.entries[plan.key] = { source, skillId, localHash: null, remoteHash: null }
+  const text = JSON.stringify(plan.data)
+  requireSafe(Buffer.byteLength(text) <= 1048576)
+  const temp = join(plan.root, '.manager-' + randomUUID())
+  await writeFile(temp, text, { flag: 'wx' })
+  try { await move(temp, join(plan.root, indexName)) }
+  finally { await rm(temp, { force: true }) }
+}
+
+async function inspectUpdate(target, request) {
+  const record = target.data.entries[target.key]
+  const local = !record?.localHash ? 'unknown' :
+    target.localHash === record.localHash ? 'clean' : 'modified'
+  if (!target.source) return { status: 'unbound', local }
+  const bundle = await download(target.source + '/' + record.skillId, request)
+  if (bundle.name !== target.name) throw Error('source')
+  const known = typeof record.remoteHash === 'string' && record.remoteHash.trim() && bundle.remoteHash
+  const status = !known ? 'unknown' : record.remoteHash === bundle.remoteHash ? 'current' : 'available'
+  return { status, local, bundle }
 }
 
 // Stage inside the skill root. Neither staging nor the backup has a top-level SKILL.md.
@@ -189,27 +226,44 @@ export function createActions({ home = process.env.DSH_HOME?.trim() || join(home
     busy = true
     try {
       for (const [id, item] of pending) if (item.until < Date.now()) pending.delete(id)
+      if (input.action === 'check') {
+        const target = await describeTarget(resolve(home), cwd, input)
+        const { status, local } = await inspectUpdate(target, request)
+        return { status, local }
+      }
       if (!input.token) {
-        requireSafe(input.action === 'install' || input.action === 'remove')
-        const bundle = input.action === 'install' ? await download(input.id, request) : null
-        const plan = bundle ? await describe(resolve(home), bundle)
-          : await describeRemoval(resolve(home), cwd, input)
+        const action = input.action
+        requireSafe(['install', 'remove', 'bind'].includes(action))
+        let plan, bundle
+        if (action === 'install') {
+          bundle = await download(input.id, request)
+          plan = await describe(resolve(home), bundle)
+        } else {
+          plan = await describeTarget(resolve(home), cwd, input)
+          if (action === 'bind') {
+            requireSafe(!plan.source)
+            bundle = await download(sourceId(input.url), request)
+            if (bundle.name !== plan.name) throw Error('source')
+          }
+        }
         const token = randomUUID()
         if (pending.size >= 4) pending.delete(pending.keys().next().value)
-        pending.set(token, { plan, bundle, until: Date.now() + 120000 })
+        pending.set(token, { action, plan, bundle, until: Date.now() + 120000 })
         const { name, kind, scope, key, source, previous, modified } = plan
+        if (action === 'bind') return { token, kind: action, source: bundle.source, skillId: bundle.skillId, key, scope, name }
         return { token, conflicts: plan.conflicts, name, kind, scope, key, source, previous, modified }
       }
       const item = pending.get(input.token)
       pending.delete(input.token)
       if (!item) throw Error('stale')
       if (input.cancel) return { cancelled: true }
-      const { plan, bundle } = item
+      const { plan, bundle, action } = item
       if (plan.modified && input.acceptChanges !== true) throw Error('modified')
-      const fresh = bundle ? await describe(resolve(home), bundle)
-        : await describeRemoval(resolve(home), cwd, plan)
+      const fresh = action === 'install' ? await describe(resolve(home), bundle)
+        : await describeTarget(resolve(home), cwd, plan)
       if (JSON.stringify(fresh) !== JSON.stringify(plan)) throw Error('stale')
-      await commit(plan, bundle, verify)
+      if (action === 'bind') await bindSource(plan, bundle)
+      else await commit(plan, bundle, verify)
       return { done: true }
     } finally { busy = false }
   }
