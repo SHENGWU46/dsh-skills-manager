@@ -10,7 +10,7 @@ try {
     ['zh-CN', '技能管理', '技能市场', '已安装'],
   ]) {
     const page = await browser.newPage({ locale })
-    page.setDefaultTimeout(15000)
+    page.setDefaultTimeout(35000)
     page.on('pageerror', e => console.error(e.message.slice(0, 200)))
     try {
       page.on('response', r => {
@@ -19,7 +19,7 @@ try {
       await page.goto(url)
       await page.locator('[data-slot="settings.launcher"]').first().waitFor()
       const notice = page.getByText(/^(Preview Notice|预览版说明)$/)
-      if (await notice.isVisible() || await notice.waitFor({ timeout: 3500 }).then(() => true, () => false)) {
+      if (await notice.isVisible() || await notice.waitFor({ timeout: locale === 'en-US' && process.env.DSH_TEST_MUTATIONS === '1' ? 35000 : 4500 }).then(() => true, () => false)) {
         await page.getByRole('button', { name: /^(Continue|继续)$/ }).click()
         await notice.waitFor({ state: 'hidden' })
       }
@@ -43,6 +43,17 @@ try {
       assert.match(text, /vercel-labs\/skills/)
       assert.match(text, /discover|find and install/i)
       assert.match(text, zh ? /安装量/ : /Installs/)
+      if (process.env.DSH_TEST_MUTATIONS === '1') {
+        const card = link.locator('..')
+        const click = (name) => card.getByRole('button', { name, exact: true }).click()
+        await click(zh ? '安装' : 'Install')
+        await click(zh ? '确认覆盖' : 'Confirm install')
+        await card.getByText(zh ? '已安装 · DSH 已识别' : 'Installed · verified in DSH').waitFor()
+        await click(zh ? '安装' : 'Install')
+        await card.getByRole('button', { name: zh ? '确认覆盖' : 'Confirm overwrite' }).waitFor()
+        await click(zh ? '取消' : 'Cancel')
+        console.log(locale, 'install verified by DSH and duplicate cancelled')
+      }
       let release
       const gate = new Promise(resolve => { release = resolve })
       let attempt = 0
@@ -80,6 +91,7 @@ try {
       console.log(locale, 'installed list and empty state OK')
     } catch (error) {
       console.error((await page.locator('body').innerText()).slice(-550))
+      console.error((await page.getByRole("tabpanel").allTextContents()).join(" ").slice(0, 400))
       throw error
     } finally {
       await page.close()

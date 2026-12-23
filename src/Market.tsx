@@ -1,3 +1,4 @@
+import { SkillAction } from './SkillAction'
 import { useEffect, useRef, useState } from 'react'
 
 type Result = { href: string; name: string; source: string; description: string | null; installs: number }
@@ -62,6 +63,7 @@ export function Market({ language }: { language: 'en' | 'zh' }) {
           style={{ color: 'var(--dsw-alias-link)', fontWeight: 600 }}>{row.name} ↗</a>
         <p style={{ margin: '4px 0' }}>{row.description || t.missing}</p>
         <small>{row.source} · {t.count} {row.installs.toLocaleString(language)}</small>
+        <SkillAction language={language} id={new URL(row.href).pathname.slice(1)} />
       </article>)}
   </>
 }
